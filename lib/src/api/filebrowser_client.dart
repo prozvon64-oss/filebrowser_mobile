@@ -297,7 +297,8 @@ class FileBrowserClient {
     await renewIfNeeded();
     final resp = await _dio.getUri(_endpoint('vaults'), options: _authOptions());
     final data = resp.data is String ? jsonDecode(resp.data as String) : resp.data;
-    return (data as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    if (data is! List) return <Map<String, dynamic>>[];
+    return data.whereType<Map<String, dynamic>>().toList();
   }
 
   Future<void> vaultCommand(String id, String action, {String? password}) async {
