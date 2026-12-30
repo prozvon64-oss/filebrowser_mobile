@@ -57,7 +57,7 @@ class _VaultScreenState extends State<_VaultScreen> {
       if (snap.hasError) return const Center(child: Text('Не удалось получить содержимое'));
       return ListView(children: [
         if (_parts.isNotEmpty) ListTile(leading: const Icon(Icons.arrow_upward), title: const Text('Назад'), onTap: () => setState(() { _parts.removeLast(); _load(); })),
-        for (final item in snap.data ?? []) ListTile(leading: Icon(item['isDir'] == true ? Icons.folder : Icons.insert_drive_file), title: Text(item['name'] as String),
+        for (final item in snap.data ?? <Map<String, dynamic>>[]) ListTile(leading: Icon(item['isDir'] == true ? Icons.folder : Icons.insert_drive_file), title: Text(item['name'] as String),
           onTap: item['isDir'] == true ? () => setState(() { _parts.add(item['name'] as String); _load(); }) : null),
       ]);
     }));
