@@ -4,8 +4,7 @@ on:
   push:
     branches:
       - fix/quantum-2x-upload-session
-    paths:
-      - .github/workflows/build-apk.yml
+      - feature/familyhome-integration
   workflow_dispatch:
 
 permissions:

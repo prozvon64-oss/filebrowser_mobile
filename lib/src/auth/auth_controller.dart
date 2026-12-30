@@ -140,6 +140,7 @@ class AuthController extends ChangeNotifier {
   /// Confirms the source the user picked on the [AuthStage.needsSource] selector.
   Future<void> selectSource(String name) async {
     _client?.setSource(name);
+    if (_client != null) await _refreshSourcePermissions(_client!);
     await _prefs.setSourceName(name);
     _availableSources = const [];
     _setStage(AuthStage.authenticated);
@@ -208,18 +209,23 @@ class AuthController extends ChangeNotifier {
     } catch (_) {
       // Can't enumerate sources (e.g. permissions): fall back to a remembered
       // choice if any, then browse — a missing source just yields empty calls.
-      if (saved != null) client.setSource(saved);
+      if (saved != null) {
+        client.setSource(saved);
+        await _refreshSourcePermissions(client);
+      }
       _setStage(AuthStage.authenticated);
       return;
     }
     if (saved != null && sources.containsKey(saved)) {
       client.setSource(saved);
+      await _refreshSourcePermissions(client);
       _setStage(AuthStage.authenticated);
       return;
     }
     if (sources.length == 1) {
       final name = sources.keys.first;
       client.setSource(name);
+      await _refreshSourcePermissions(client);
       await _prefs.setSourceName(name);
       _setStage(AuthStage.authenticated);
       return;
@@ -230,6 +236,16 @@ class AuthController extends ChangeNotifier {
     }
     _availableSources = sources.keys.toList();
     _setStage(AuthStage.needsSource);
+  }
+
+  Future<void> _refreshSourcePermissions(FileBrowserClient client) async {
+    try {
+      final profile = await client.getCurrentSourceUser();
+      if (identical(_client, client)) _user = profile;
+    } catch (_) {
+      // Older servers may not implement the profile endpoint. Retain the
+      // existing token-derived permissions; the server enforces every action.
+    }
   }
 
   void _adoptClient(String baseUrl, String jwt, {String username = ''}) {

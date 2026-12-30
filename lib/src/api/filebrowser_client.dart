@@ -293,6 +293,33 @@ class FileBrowserClient {
     return FbResource.fromJson(map as Map<String, dynamic>);
   }
 
+  Future<List<Map<String, dynamic>>> listVaults() async {
+    await renewIfNeeded();
+    final resp = await _dio.getUri(_endpoint('vaults'), options: _authOptions());
+    final data = resp.data is String ? jsonDecode(resp.data as String) : resp.data;
+    return (data as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<void> vaultCommand(String id, String action, {String? password}) async {
+    await renewIfNeeded();
+    await _dio.postUri(_endpoint('vaults/${Uri.encodeComponent(id)}/$action'),
+        data: password == null ? null : {'password': password}, options: _authOptions());
+  }
+
+  Future<List<Map<String, dynamic>>> vaultFiles(String id, String path) async {
+    await renewIfNeeded();
+    final resp = await _dio.getUri(_endpoint('vaults/${Uri.encodeComponent(id)}/files')
+        .replace(queryParameters: {'path': path}), options: _authOptions());
+    final data = resp.data is String ? jsonDecode(resp.data as String) : resp.data;
+    return (data as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+  }
+
+  Future<void> createVault(String parent, String name, String password) async {
+    await renewIfNeeded();
+    await _dio.postUri(_endpoint('vaults'), data: {'source': _source,
+      'parent': parent, 'name': name, 'password': password}, options: _authOptions());
+  }
+
   /// Lightweight remote-existence probe (e.g. for upload conflict detection).
   ///
   /// Issues `GET /api/resources?path=&source=`: 200 means the path exists, 404
@@ -615,6 +642,17 @@ class FileBrowserClient {
 
   /// Discovers the available sources (`GET /api/settings/sources`), keyed by
   /// source name. Each entry carries the source's disk usage when reported.
+  Future<FbUser> getCurrentSourceUser() async {
+    await renewIfNeeded();
+    final source = _source;
+    if (source == null) throw StateError('No source selected');
+    final resp = await _dio.getUri(
+      _endpoint('users').replace(queryParameters: {'username': 'self'}),
+      options: _authOptions(),
+    );
+    return FbUser.fromProfile(_asMap(resp.data), source);
+  }
+
   Future<Map<String, FbSource>> listSources() async {
     await renewIfNeeded();
     final resp = await _dio.getUri(

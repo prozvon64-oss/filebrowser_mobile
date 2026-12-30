@@ -241,6 +241,25 @@ class FbUser {
   final bool canCreate;
   final bool canModify;
 
+  /// Quantum 2.x stores file permissions on each source scope.
+  factory FbUser.fromProfile(Map<String, dynamic> profile, String source) {
+    final scopes = profile['scopes'];
+    if (scopes is! List) throw const FormatException('Missing source scopes');
+    Map? permissions;
+    for (final scope in scopes) {
+      if (scope is Map && scope['name'] == source) {
+        final value = scope['permissions'];
+        if (value is Map) permissions = value;
+        break;
+      }
+    }
+    return FbUser(
+      username: profile['username'] as String? ?? '',
+      canCreate: permissions?['create'] == true,
+      canModify: permissions?['modify'] == true,
+    );
+  }
+
   /// Builds a user from the decoded JWT [claims]. The session token exposes a
   /// top-level `Permissions` map (`create`/`modify`/…); [username] comes from
   /// the credentials used to log in.

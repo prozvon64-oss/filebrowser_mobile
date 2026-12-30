@@ -31,6 +31,7 @@ import 'text_viewer_screen.dart';
 import 'transfers_screen.dart';
 import 'upload_conflict.dart';
 import 'video_player_screen.dart';
+import 'vault_screen.dart';
 
 /// The snackbar text after a folder upload of [enqueued] files into [folder],
 /// with [failed] files that could not be read. PURE, so the three cases are
@@ -60,6 +61,18 @@ class BrowserScreen extends StatefulWidget {
 class _BrowserScreenState extends State<BrowserScreen> {
   String _path = '/';
   late Future<FbResource> _listing;
+  late Future<List<Map<String, dynamic>>> _vaults;
+
+  Future<List<Map<String, dynamic>>> _loadVaults(String path) async {
+    try {
+      final items = await _client.listVaults();
+      return items.where((v) => v['source'] == _client.source &&
+          p.posix.normalize(v['parent'] as String) == p.posix.normalize(path)).toList();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404 || e.response?.statusCode == 405) return [];
+      rethrow;
+    }
+  }
   late SortKey _sortKey;
   late bool _sortAsc;
 
@@ -152,6 +165,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     _sortKey = sort.key;
     _sortAsc = sort.ascending;
     _listing = _client.listDirectory(_path);
+    _vaults = _loadVaults(_path);
     // Rebuild the screen chrome (app bar / action bar) when selection changes.
     _selection.addListener(_onSelectionChanged);
     _initShareIntake();
@@ -195,6 +209,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     setState(() {
       _path = path;
       _listing = _client.listDirectory(path);
+      _vaults = _loadVaults(path);
     });
   }
 
@@ -964,6 +979,11 @@ class _BrowserScreenState extends State<BrowserScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(leading: const Icon(Icons.lock_outline), title: const Text('Защищённая папка'),
+              onTap: () async {
+                Navigator.pop(sheetCtx);
+                if (await createFamilyVault(context, _client, _path) && mounted) _open(_path);
+              }),
             ListTile(
               leading: const Icon(Icons.upload_file),
               title: Text(loc.browserUploadFiles),
@@ -1041,8 +1061,20 @@ class _BrowserScreenState extends State<BrowserScreen> {
               final items = snap.data?.sortedBy(_sortKey, _sortAsc) ?? const [];
               // Cache for the contextual app bar / batch actions (see field).
               _visibleItems = items;
-              if (items.isEmpty) return const _EmptyView();
-              return _ResourceGrid(
+              return Column(children: [
+                FutureBuilder<List<Map<String, dynamic>>>(
+                  future: _vaults,
+                  builder: (context, vaultSnap) {
+                    if (vaultSnap.connectionState != ConnectionState.done) return const SizedBox.shrink();
+                    if (vaultSnap.hasError) return const Text('Не удалось получить защищённые папки');
+                    final vaults = vaultSnap.data ?? [];
+                    if (vaults.isEmpty || selecting) return const SizedBox.shrink();
+                    return ConstrainedBox(constraints: const BoxConstraints(maxHeight: 180),
+                      child: ListView(shrinkWrap: true, children: [for (final v in vaults)
+                        ListTile(leading: const Icon(Icons.lock_outline), title: Text(v['name'] as String),
+                          onTap: () => openFamilyVault(context, _client, v))]));
+                  }),
+                Expanded(child: items.isEmpty ? const _EmptyView() : _ResourceGrid(
                 // Keyed by path so each directory retains its own scroll position.
                 key: PageStorageKey<String>(_path),
                 items: items,
@@ -1052,7 +1084,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                 selectedPaths: _selection.selected,
                 onTap: (item) => _handleTap(item, items),
                 onLongPress: (item) => _handleLongPress(item, items),
-              );
+              ))]);
             },
           ),
         ),
